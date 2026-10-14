@@ -58,16 +58,16 @@ void controllerRunsTimedExposure() {
   CHECK(controller.setWorking({{25, 50, 75}, 1500}));
   CHECK(controller.startExposure());
   CHECK(controller.mode() == OperatingMode::Exposing);
-  CHECK((light.current == RgbLevels{25, 50, 75}));
-  CHECK(light.armedForMs == 1500);
+  CHECK((light.current == RgbLevels{33, 67, 100}));
+  CHECK(light.armedForMs == 2481);
 
-  clock.advance(1499);
+  clock.advance(2480);
   controller.tick();
   CHECK(controller.mode() == OperatingMode::Exposing);
 
   CHECK(controller.setWorking({{1, 2, 3}, 4000}));
-  CHECK((light.current == RgbLevels{25, 50, 75}));
-  CHECK(controller.exposureTotalMs() == 1500);
+  CHECK((light.current == RgbLevels{33, 67, 100}));
+  CHECK(controller.exposureTotalMs() == 2481);
 
   clock.advance(1);
   controller.tick();
@@ -119,7 +119,14 @@ void operatingModesReplaceEachOtherSafely() {
 
   CHECK(controller.startExposure());
   CHECK(controller.mode() == OperatingMode::Exposing);
-  CHECK((light.current == RgbLevels{20, 30, 40}));
+  CHECK((light.current == RgbLevels{50, 75, 100}));
+}
+
+void dimmingAllChannelsEquallyDoesNotChangeExposure() {
+  const auto scaled = scaledForExposure({{50, 50, 50}, 1500});
+  CHECK((scaled.rgb == RgbLevels{100, 100, 100}));
+  CHECK(scaled.exposureMs == 1500);
+  CHECK(scaledForExposure({{0, 0, 0}, 1500}).exposureMs == 1500);
 }
 
 void presetsRoundTripIntoWorkingSettings() {
@@ -248,6 +255,7 @@ int main() {
   exposureFailsSafeWhenHardwareGuardCannotArm();
   alignmentOverridesAndRestoresSafety();
   operatingModesReplaceEachOtherSafely();
+  dimmingAllChannelsEquallyDoesNotChangeExposure();
   presetsRoundTripIntoWorkingSettings();
   rejectsOutOfRangeSettings();
   workingSettingsPersistAfterQuietPeriod();

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -53,6 +55,27 @@ inline bool valid(const WorkingSettings& settings) {
   return settings.rgb.red <= 100 && settings.rgb.green <= 100 &&
          settings.rgb.blue <= 100 && settings.exposureMs >= kMinExposureMs &&
          settings.exposureMs <= kMaxExposureMs;
+}
+
+inline WorkingSettings scaledForExposure(const WorkingSettings& settings) {
+  const unsigned brightest =
+      std::max({settings.rgb.red, settings.rgb.green, settings.rgb.blue});
+  if (brightest == 0) {
+    return settings;
+  }
+  const auto scale = [brightest](std::uint8_t level) {
+    return static_cast<std::uint8_t>((level * 100u + brightest / 2) / brightest);
+  };
+  const RgbLevels levels{scale(settings.rgb.red), scale(settings.rgb.green),
+                         scale(settings.rgb.blue)};
+  const auto atLeastOne = [](std::uint8_t level) {
+    return static_cast<double>(std::max<std::uint8_t>(level, 1));
+  };
+  const double geometricMean =
+      std::cbrt(atLeastOne(levels.red) * atLeastOne(levels.green) * atLeastOne(levels.blue));
+  const double exposureMs = std::round(settings.exposureMs * 100.0 / geometricMean);
+  return {levels, static_cast<std::uint32_t>(
+                      std::min(exposureMs, static_cast<double>(kMaxExposureMs)))};
 }
 
 inline bool validPresetName(const std::string& name) {

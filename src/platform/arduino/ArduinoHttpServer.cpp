@@ -36,11 +36,29 @@ void ArduinoHttpServer::handle(WiFiClient& client) {
     delay(1);
   }
 
+  const bool logged = parseStatus != HttpParseStatus::Complete || request.method != "GET";
+  if (logged) {
+    Serial.print("[HTTP] ");
+    Serial.print(parseStatus == HttpParseStatus::Complete ? request.method.c_str() : "unparsed");
+    Serial.print(' ');
+    Serial.print(request.path.c_str());
+    Serial.print(' ');
+    Serial.print(request.body.c_str());
+    Serial.print(" (");
+    Serial.print(raw.size());
+    Serial.println(" bytes received)");
+  }
+
   HttpResponse response;
   if (parseStatus != HttpParseStatus::Complete) {
     response = {400, "application/json; charset=utf-8", "{\"error\":\"Bad request\"}"};
   } else {
     response = router_.handle(request);
+  }
+  if (logged) {
+    Serial.print("[HTTP] -> ");
+    Serial.println(response.status);
+    if (response.status != 200) Serial.println(std::string(response.data(), response.size()).c_str());
   }
 
   const std::string headerText = formatHttpResponseHeaders(response);

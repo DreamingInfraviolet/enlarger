@@ -203,6 +203,7 @@ HttpResponse ApiRouter::stateResponse() const {
   json << "{\"mode\":\"" << modeName(controller_.mode()) << "\",";
   json << "\"remainingMs\":" << controller_.remainingMs() << ',';
   json << "\"exposureTotalMs\":" << controller_.exposureTotalMs() << ',';
+  json << "\"actualExposureMs\":" << scaledForExposure(working).exposureMs << ',';
   json << "\"working\":{\"red\":" << static_cast<unsigned>(working.rgb.red)
        << ",\"green\":" << static_cast<unsigned>(working.rgb.green)
        << ",\"blue\":" << static_cast<unsigned>(working.rgb.blue)

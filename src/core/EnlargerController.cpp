@@ -31,7 +31,7 @@ bool EnlargerController::setWorking(const WorkingSettings& settings) {
 bool EnlargerController::startExposure() {
   if (!persistWorking()) return false;
   light_.disarmAutoOff();
-  activeExposure_ = working_;
+  activeExposure_ = scaledForExposure(working_);
   exposureStartedAtMs_ = clock_.nowMs();
   mode_ = OperatingMode::Exposing;
   applyOutput();
