@@ -49,7 +49,7 @@ class EepromSettingsStore final : public ISettingsStore {
     std::uint8_t red;
     std::uint8_t green;
     std::uint8_t blue;
-    std::uint8_t reserved;
+    std::uint8_t uncompensated;
     std::uint32_t exposureMs;
   };
 

@@ -129,6 +129,12 @@ void dimmingAllChannelsEquallyDoesNotChangeExposure() {
   CHECK(scaledForExposure({{0, 0, 0}, 1500}).exposureMs == 1500);
 }
 
+void uncompensatedExposureRunsAsSet() {
+  const WorkingSettings settings{{100, 20, 12}, 1000, false};
+  const auto scaled = scaledForExposure(settings);
+  CHECK(scaled == settings);
+}
+
 void presetsRoundTripIntoWorkingSettings() {
   FakeClock clock;
   FakeLight light;
@@ -201,6 +207,11 @@ void apiControlsDeviceAndSerializesState() {
   CHECK(response.status == 200);
   CHECK((controller.working() == WorkingSettings{{30, 40, 50}, 2750}));
 
+  response = api.handle({"PUT", "/api/settings", "red=30&green=40&blue=50&exposureMs=2750&compensate=0", true});
+  CHECK(response.status == 200);
+  CHECK((controller.working() == WorkingSettings{{30, 40, 50}, 2750, false}));
+  CHECK(response.body.find("\"compensate\":false") != std::string::npos);
+
   response = api.handle({"POST", "/api/alignment/start", "", true});
   CHECK(response.status == 200);
   CHECK((light.current == RgbLevels{100, 100, 100}));
@@ -256,6 +267,7 @@ int main() {
   alignmentOverridesAndRestoresSafety();
   operatingModesReplaceEachOtherSafely();
   dimmingAllChannelsEquallyDoesNotChangeExposure();
+  uncompensatedExposureRunsAsSet();
   presetsRoundTripIntoWorkingSettings();
   rejectsOutOfRangeSettings();
   workingSettingsPersistAfterQuietPeriod();

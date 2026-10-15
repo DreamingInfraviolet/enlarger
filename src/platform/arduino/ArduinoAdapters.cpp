@@ -144,12 +144,13 @@ bool EepromSettingsStore::deletePreset(std::size_t slot) {
 
 EepromSettingsStore::StoredSettings EepromSettingsStore::encode(
     const WorkingSettings& settings) {
-  return {settings.rgb.red, settings.rgb.green, settings.rgb.blue, 0,
-          settings.exposureMs};
+  return {settings.rgb.red, settings.rgb.green, settings.rgb.blue,
+          static_cast<std::uint8_t>(settings.compensate ? 0 : 1), settings.exposureMs};
 }
 
 WorkingSettings EepromSettingsStore::decode(const StoredSettings& settings) {
-  return {{settings.red, settings.green, settings.blue}, settings.exposureMs};
+  return {{settings.red, settings.green, settings.blue}, settings.exposureMs,
+          settings.uncompensated == 0};
 }
 
 std::uint32_t EepromSettingsStore::checksum(const Image& image) {

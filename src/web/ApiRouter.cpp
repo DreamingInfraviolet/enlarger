@@ -132,15 +132,21 @@ HttpResponse ApiRouter::handle(const HttpRequest& request) {
   if (request.method == "PUT" && request.path == "/api/settings") {
     const auto fields = parseForm(request.body);
     unsigned long red = 0, green = 0, blue = 0, exposureMs = 0;
+    unsigned long compensate = controller_.working().compensate ? 1 : 0;
+    if (fields.count("compensate") != 0 &&
+        !parseUnsigned(fields, "compensate", compensate)) {
+      return error(400, "Invalid settings");
+    }
     if (!parseUnsigned(fields, "red", red) ||
         !parseUnsigned(fields, "green", green) ||
         !parseUnsigned(fields, "blue", blue) ||
         !parseUnsigned(fields, "exposureMs", exposureMs) || red > 100 ||
-        green > 100 || blue > 100 || exposureMs > UINT32_MAX ||
+        green > 100 || blue > 100 || exposureMs > UINT32_MAX || compensate > 1 ||
         !controller_.setWorking({{static_cast<std::uint8_t>(red),
                                   static_cast<std::uint8_t>(green),
                                   static_cast<std::uint8_t>(blue)},
-                                 static_cast<std::uint32_t>(exposureMs)})) {
+                                 static_cast<std::uint32_t>(exposureMs),
+                                 compensate == 1})) {
       return error(400, "Invalid settings");
     }
     return stateResponse();
@@ -207,7 +213,9 @@ HttpResponse ApiRouter::stateResponse() const {
   json << "\"working\":{\"red\":" << static_cast<unsigned>(working.rgb.red)
        << ",\"green\":" << static_cast<unsigned>(working.rgb.green)
        << ",\"blue\":" << static_cast<unsigned>(working.rgb.blue)
-       << ",\"exposureMs\":" << working.exposureMs << "},\"presets\":[";
+       << ",\"exposureMs\":" << working.exposureMs
+       << ",\"compensate\":" << (working.compensate ? "true" : "false")
+       << "},\"presets\":[";
   for (std::size_t slot = 0; slot < kPresetCount; ++slot) {
     if (slot != 0) json << ',';
     const auto preset = controller_.preset(slot);

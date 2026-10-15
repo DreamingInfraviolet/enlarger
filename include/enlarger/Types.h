@@ -28,10 +28,12 @@ inline bool operator==(const RgbLevels& lhs, const RgbLevels& rhs) {
 struct WorkingSettings {
   RgbLevels rgb{100, 100, 100};
   std::uint32_t exposureMs = 10'000;
+  bool compensate = true;
 };
 
 inline bool operator==(const WorkingSettings& lhs, const WorkingSettings& rhs) {
-  return lhs.rgb == rhs.rgb && lhs.exposureMs == rhs.exposureMs;
+  return lhs.rgb == rhs.rgb && lhs.exposureMs == rhs.exposureMs &&
+         lhs.compensate == rhs.compensate;
 }
 
 enum class FilmFormat : std::uint8_t {
@@ -60,7 +62,7 @@ inline bool valid(const WorkingSettings& settings) {
 inline WorkingSettings scaledForExposure(const WorkingSettings& settings) {
   const unsigned brightest =
       std::max({settings.rgb.red, settings.rgb.green, settings.rgb.blue});
-  if (brightest == 0) {
+  if (brightest == 0 || !settings.compensate) {
     return settings;
   }
   const auto scale = [brightest](std::uint8_t level) {
@@ -74,8 +76,10 @@ inline WorkingSettings scaledForExposure(const WorkingSettings& settings) {
   const double geometricMean =
       std::cbrt(atLeastOne(levels.red) * atLeastOne(levels.green) * atLeastOne(levels.blue));
   const double exposureMs = std::round(settings.exposureMs * 100.0 / geometricMean);
-  return {levels, static_cast<std::uint32_t>(
-                      std::min(exposureMs, static_cast<double>(kMaxExposureMs)))};
+  return {levels,
+          static_cast<std::uint32_t>(
+              std::min(exposureMs, static_cast<double>(kMaxExposureMs))),
+          true};
 }
 
 inline bool validPresetName(const std::string& name) {
