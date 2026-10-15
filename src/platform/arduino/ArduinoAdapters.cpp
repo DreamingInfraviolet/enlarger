@@ -65,6 +65,10 @@ void PwmLightOutput::timerCallback(timer_callback_args_t* args) {
 void PwmLightOutput::safetyTick() {
   if (safetyTicksRemaining_ == 0) return;
   if (--safetyTicksRemaining_ == 0) {
+    // analogWrite owns the pins, so digitalWrite alone is ignored; pinMode detaches PWM.
+    pinMode(redPin_, OUTPUT);
+    pinMode(greenPin_, OUTPUT);
+    pinMode(bluePin_, OUTPUT);
     digitalWrite(redPin_, LOW);
     digitalWrite(greenPin_, LOW);
     digitalWrite(bluePin_, LOW);
