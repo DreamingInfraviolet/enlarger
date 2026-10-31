@@ -282,12 +282,23 @@ void httpParserEnforcesFramingAndControlHeader() {
 
 void webUiKeepsOfflineDraftsAndPhoneLocalHistory() {
   const std::string html(web::kIndexHtml, web::kIndexHtmlSize);
+  CHECK(!web::kIndexHtmlGzip);
   CHECK(html.find("enlarger-settings-draft-v1") != std::string::npos);
   CHECK(html.find("enlarger-exposure-history-v1") != std::string::npos);
+  CHECK(html.find("enlarger-test-v1") != std::string::npos);
   CHECK(html.find("Exposure history") != std::string::npos);
   CHECK(html.find("Optional note") != std::string::npos);
   CHECK(html.find("History settings restored") != std::string::npos);
   CHECK(html.find("Delete history entry") != std::string::npos);
+  CHECK(html.find("id=\"lock\"") != std::string::npos);
+  CHECK(html.find("data-nudge=\"red\"") != std::string::npos);
+  CHECK(html.find("id=\"testSection\"") != std::string::npos);
+  CHECK(html.find("Start strip") != std::string::npos);
+  CHECK(html.find("navigator.wakeLock") != std::string::npos);
+
+  const HttpResponse compressed{200, "text/html", "", "x", 1, true};
+  CHECK(formatHttpResponseHeaders(compressed).find("Content-Encoding: gzip") !=
+        std::string::npos);
 }
 
 }  // namespace

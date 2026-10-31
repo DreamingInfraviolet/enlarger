@@ -20,6 +20,7 @@ struct HttpResponse {
   std::string body;
   const char* staticBody = nullptr;
   std::size_t staticBodySize = 0;
+  bool gzip = false;
 
   const char* data() const { return staticBody != nullptr ? staticBody : body.data(); }
   std::size_t size() const { return staticBody != nullptr ? staticBodySize : body.size(); }

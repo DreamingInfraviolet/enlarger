@@ -9,6 +9,8 @@ A device-hosted, mobile-first controller for an Arduino UNO R4 WiFi photo enlarg
 - Runs timed exposures from 0.001 to 5,999.9 seconds, with cancellation and a live countdown.
 - Keeps unsent control changes as a phone-local draft and automatically applies them after reconnecting.
 - Records exposure history with editable optional notes, widely separated Restore/Delete controls, and one-tap settings restore in the phone's browser storage.
+- Provides coarse RGB sliders, one-PWM fine adjustment, and a phone-local control lock to prevent accidental edits in the dark.
+- Runs independent 1–9 band test strips with configurable move-mask gaps, then copies a selected cumulative band back to the exposure workspace.
 - Stores eight named preset slots in the UNO R4's data flash.
 - Tags presets as 35 mm or 120 for filtering on the phone.
 - Runs an alignment mode at R/G/B 100% until cancelled.
@@ -83,7 +85,7 @@ The code keeps policy separate from hardware:
 
 The UI uses URL-encoded request bodies to keep the embedded parser small. Every state-changing request must include `X-Enlarger-Request: 1`; this prevents an unrelated page open on the phone from submitting browser form requests to the lamp controller.
 
-Pending settings and exposure history are stored only in browser `localStorage` on the phone. They are not written to the controller, Raspberry Pi, or another phone. Clearing browser site data removes them.
+Pending settings, the control lock, test-strip setup, and exposure history are stored only in browser `localStorage` on the phone. They are not written to the controller, Raspberry Pi, or another phone. Clearing browser site data removes them.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

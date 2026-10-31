@@ -120,8 +120,9 @@ const char* formatName(FilmFormat format) {
 
 HttpResponse ApiRouter::handle(const HttpRequest& request) {
   if (request.method == "GET" && (request.path == "/" || request.path == "/index.html")) {
-    return {200, "text/html; charset=utf-8", "", web::kIndexHtml,
-            web::kIndexHtmlSize};
+    return {200, "text/html; charset=utf-8", "",
+            reinterpret_cast<const char*>(web::kIndexHtml),
+            web::kIndexHtmlSize, web::kIndexHtmlGzip};
   }
   if (request.method == "GET" && request.path == "/api/state") {
     return stateResponse();

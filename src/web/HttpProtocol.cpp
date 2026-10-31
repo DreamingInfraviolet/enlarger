@@ -108,6 +108,7 @@ std::string formatHttpResponseHeaders(const HttpResponse& response) {
   headers << "HTTP/1.1 " << response.status << ' ' << reasonPhrase(response.status)
           << "\r\nContent-Type: " << response.contentType
           << "\r\nContent-Length: " << response.size()
+          << (response.gzip ? "\r\nContent-Encoding: gzip" : "")
           << "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
   return headers.str();
 }

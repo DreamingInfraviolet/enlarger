@@ -13,7 +13,13 @@ add_library(enlarger_core
   src/web/WebAssets.cpp
 )
 target_include_directories(enlarger_core PUBLIC include)
-target_compile_options(enlarger_core PRIVATE -Wall -Wextra -Wpedantic)
+if(MSVC)
+  set(ENLARGER_WARNING_FLAGS /W4)
+else()
+  set(ENLARGER_WARNING_FLAGS -Wall -Wextra -Wpedantic)
+endif()
+
+target_compile_options(enlarger_core PRIVATE ${ENLARGER_WARNING_FLAGS})
 
 if(APPLE OR UNIX)
   add_executable(enlarger-preview
@@ -22,11 +28,11 @@ if(APPLE OR UNIX)
     src/platform/native/main.cpp
   )
   target_link_libraries(enlarger-preview PRIVATE enlarger_core)
-  target_compile_options(enlarger-preview PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(enlarger-preview PRIVATE ${ENLARGER_WARNING_FLAGS})
 endif()
 
 enable_testing()
 add_executable(enlarger-tests tests/test_main.cpp)
 target_link_libraries(enlarger-tests PRIVATE enlarger_core)
-target_compile_options(enlarger-tests PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(enlarger-tests PRIVATE ${ENLARGER_WARNING_FLAGS})
 add_test(NAME enlarger-tests COMMAND enlarger-tests)
