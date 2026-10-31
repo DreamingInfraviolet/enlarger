@@ -431,8 +431,9 @@ void webUiKeepsOfflineDraftsAndPhoneLocalHistory() {
   CHECK(html.find("data-fine=\"red\"") != std::string::npos);
   CHECK(html.find("data-nudge") == std::string::npos);
   CHECK(html.find("id=\"testSection\"") != std::string::npos);
-  CHECK(html.find("Change across strips") != std::string::npos);
-  CHECK(html.find("Seconds to move card") != std::string::npos);
+  CHECK(html.find("What changes?") != std::string::npos);
+  CHECK(html.find("Move time · seconds") != std::string::npos);
+  CHECK(html.find("data-test-vary=\"red\"") != std::string::npos);
   CHECK(html.find("testSetting(value,index)") != std::string::npos);
   CHECK(html.find("toFixed(2)") != std::string::npos);
   CHECK(html.find("navigator.wakeLock") != std::string::npos);

@@ -34,17 +34,19 @@ async function configureSweep(page, options = {}) {
     ...options,
   };
   await openSection(page, 'testSection');
-  await page.locator('#testVary').selectOption(config.varying);
-  await fillAndBlur(page.locator('#testSeconds'), config.seconds);
-  await fillAndBlur(page.locator('#testRed'), config.red);
-  await fillAndBlur(page.locator('#testGreen'), config.green);
-  await fillAndBlur(page.locator('#testBlue'), config.blue);
+  await page.locator(`[data-test-vary="${config.varying}"]`).click();
+  const starts = {exposureMs: config.seconds, red: config.red, green: config.green, blue: config.blue};
+  await fillAndBlur(page.locator('#testFrom'), starts[config.varying]);
+  if (config.varying !== 'exposureMs') await fillAndBlur(page.locator('#testSeconds'), config.seconds);
+  if (config.varying !== 'red') await fillAndBlur(page.locator('#testRed'), config.red);
+  if (config.varying !== 'green') await fillAndBlur(page.locator('#testGreen'), config.green);
+  if (config.varying !== 'blue') await fillAndBlur(page.locator('#testBlue'), config.blue);
   await fillAndBlur(page.locator('#testEnd'), config.end);
   await fillAndBlur(page.locator('#testCount'), config.count);
   await fillAndBlur(page.locator('#testGap'), config.gap);
-  await fillAndBlur(page.locator('#testBand'), config.best);
   if (config.compensate) await page.locator('#testCompensate').check();
   else await page.locator('#testCompensate').uncheck();
+  await page.locator(`[data-test-band="${config.best}"]`).click();
   return config;
 }
 
@@ -325,7 +327,7 @@ test('test setup copies workspace and persists independently on the phone', asyn
   await expect(page.locator('#testRed')).toHaveValue('33.33');
   await expect(page.locator('#testGreen')).toHaveValue('44.44');
   await expect(page.locator('#testSeconds')).toHaveValue('1.234');
-  await page.locator('#testVary').selectOption('green');
+  await page.locator('[data-test-vary="green"]').click();
   await fillAndBlur(page.locator('#testEnd'), '55.55');
   await fillAndBlur(page.locator('#testCount'), '7');
   await page.reload();
