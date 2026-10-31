@@ -9,8 +9,8 @@ A device-hosted, mobile-first controller for an Arduino UNO R4 WiFi photo enlarg
 - Runs timed exposures from 0.001 to 5,999.9 seconds, with cancellation and a live countdown.
 - Keeps unsent control changes as a phone-local draft and automatically applies them after reconnecting.
 - Records exposure history with editable optional notes, widely separated Restore/Delete controls, and one-tap settings restore in the phone's browser storage.
-- Provides coarse RGB sliders, one-PWM fine adjustment, and a phone-local control lock to prevent accidental edits in the dark.
-- Runs independent 1–9 band test strips with configurable move-mask gaps, then copies a selected cumulative band back to the exposure workspace.
+- Provides coarse RGB sliders, vertical drag rollers for one-PWM fine adjustment, and a phone-local control lock to prevent accidental edits in the dark.
+- Runs independent 1–9 strip sweeps across exposure time or one RGB channel, with a configurable move-card pause and exact selected-strip restore into the exposure workspace.
 - Stores eight named preset slots in the UNO R4's data flash.
 - Tags presets as 35 mm or 120 for filtering on the phone.
 - Runs an alignment mode at R/G/B 100% until cancelled.
@@ -77,9 +77,23 @@ The code keeps policy separate from hardware:
 - `src/web/` — transport-neutral HTTP API and the embedded mobile UI.
 - `src/platform/arduino/` — PWM, EEPROM, WiFiS3, and Arduino entry point.
 - `src/platform/native/` — POSIX HTTP server, monotonic clock, and console LED stub.
-- `tests/` — native unit tests that exercise behavior through public interfaces.
+- `tests/` — native unit tests plus Playwright mobile-workflow coverage against a controller-faithful mock API.
 
 `EnlargerController` owns all operating-state transitions. Platform adapters implement `ILightOutput`, `IClock`, and `ISettingsStore`; this keeps hardware calls out of the domain code and makes exposure logic testable without a board.
+
+### Tests
+
+Run the native controller/API suite with CMake and the phone UI suite with Playwright:
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build -C Debug --output-on-failure
+npm install
+npm run test:ui
+```
+
+The Playwright suite uses installed Microsoft Edge, starts its own mock controller on port 18081, and covers mobile layout, reconnect drafts, previews, exposures, history, presets, fine rollers, locking, and test-strip sweeps/cancellation/recovery.
 
 ### HTTP API
 

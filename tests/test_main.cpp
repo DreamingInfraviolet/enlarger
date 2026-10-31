@@ -81,6 +81,44 @@ void controllerRunsTimedExposure() {
   CHECK(light.armedForMs == 0);
 }
 
+void pwmConversionUsesTheFullTwelveBitRange() {
+  CHECK(pwmFromPercent(0) == 0);
+  CHECK(pwmFromPercent(1) == 41);
+  CHECK(pwmFromPercent(50) == 2048);
+  CHECK(pwmFromPercent(100) == kPwmMaximum);
+}
+
+void controllerLoadsStoredWorkingSettings() {
+  FakeClock clock;
+  FakeLight light;
+  InMemoryStore store;
+  const WorkingSettings stored{rgbPercent(11, 22, 33), 1234, false};
+  CHECK(store.saveWorking(stored));
+
+  EnlargerController controller(light, store, clock);
+  CHECK(controller.working() == stored);
+  CHECK(controller.mode() == OperatingMode::Idle);
+  CHECK(light.current == RgbLevels{});
+}
+
+void cancellationStopsExposureImmediately() {
+  FakeClock clock;
+  FakeLight light;
+  InMemoryStore store;
+  EnlargerController controller(light, store, clock);
+
+  CHECK(controller.setWorking({rgbPercent(10, 20, 30), 5000, false}));
+  CHECK(controller.startExposure());
+  clock.advance(1250);
+  CHECK(controller.remainingMs() == 3750);
+  controller.cancel();
+  CHECK(controller.mode() == OperatingMode::Idle);
+  CHECK(controller.remainingMs() == 0);
+  CHECK(controller.exposureTotalMs() == 0);
+  CHECK(light.current == RgbLevels{});
+  CHECK(light.armedForMs == 0);
+}
+
 void exposureFailsSafeWhenHardwareGuardCannotArm() {
   FakeClock clock;
   FakeLight light;
@@ -160,6 +198,21 @@ void presetsRoundTripIntoWorkingSettings() {
   CHECK(controller.working() == portrait);
   CHECK(controller.preset(2).has_value());
   CHECK(controller.preset(2)->name == "Portrait 8x10");
+}
+
+void presetsDeleteAndRejectMissingSlots() {
+  FakeClock clock;
+  FakeLight light;
+  InMemoryStore store;
+  EnlargerController controller(light, store, clock);
+
+  CHECK(controller.savePreset(0, "Temporary", FilmFormat::OneTwenty));
+  CHECK(controller.preset(0).has_value());
+  CHECK(controller.deletePreset(0));
+  CHECK(!controller.preset(0).has_value());
+  CHECK(!controller.loadPreset(0));
+  CHECK(!controller.deletePreset(kPresetCount));
+  CHECK(!controller.preset(kPresetCount).has_value());
 }
 
 void rejectsOutOfRangeSettings() {
@@ -243,6 +296,64 @@ void apiControlsDeviceAndSerializesState() {
   CHECK(response.body.find("\"mode\":\"alignment\"") != std::string::npos);
 }
 
+void apiRunsExposureAndPresetLifecycles() {
+  FakeClock clock;
+  FakeLight light;
+  InMemoryStore store;
+  EnlargerController controller(light, store, clock);
+  ApiRouter api(controller);
+
+  auto response = api.handle({"PUT", "/api/settings",
+                              "red=41&green=819&blue=4095&exposureMs=25&compensate=0",
+                              true});
+  CHECK(response.status == 200);
+  response = api.handle({"POST", "/api/exposure/start", "", true});
+  CHECK(response.status == 200);
+  CHECK(response.body.find("\"mode\":\"exposing\"") != std::string::npos);
+  CHECK(response.body.find("\"exposureTotalMs\":25") != std::string::npos);
+  CHECK(light.armedForMs == 25);
+  response = api.handle({"POST", "/api/exposure/cancel", "", true});
+  CHECK(response.status == 200);
+  CHECK(controller.mode() == OperatingMode::Idle);
+  CHECK(light.current == RgbLevels{});
+
+  response = api.handle({"PUT", "/api/presets/3",
+                         "name=Grade+2%2Bwarm&format=35mm", true});
+  CHECK(response.status == 200);
+  CHECK(controller.preset(3).has_value());
+  CHECK(controller.preset(3)->name == "Grade 2+warm");
+  CHECK(api.handle({"PUT", "/api/settings",
+                    "red=1&green=2&blue=3&exposureMs=10&compensate=1", true})
+            .status == 200);
+  CHECK(api.handle({"POST", "/api/presets/3/load", "", true}).status == 200);
+  CHECK(controller.working().rgb.red == 41);
+  CHECK(controller.working().exposureMs == 25);
+  CHECK(!controller.working().compensate);
+  CHECK(api.handle({"DELETE", "/api/presets/3", "", true}).status == 200);
+  CHECK(api.handle({"POST", "/api/presets/3/load", "", true}).status == 404);
+
+  CHECK(api.handle({"POST", "/api/alignment/start", "", true}).status == 200);
+  CHECK(controller.mode() == OperatingMode::Alignment);
+  CHECK(api.handle({"POST", "/api/alignment/cancel", "", true}).status == 200);
+  CHECK(controller.mode() == OperatingMode::Idle);
+}
+
+void apiServesTheEmbeddedUiWithoutCopyingIt() {
+  FakeClock clock;
+  FakeLight light;
+  InMemoryStore store;
+  EnlargerController controller(light, store, clock);
+  ApiRouter api(controller);
+
+  const auto response = api.handle({"GET", "/", ""});
+  CHECK(response.status == 200);
+  CHECK(response.contentType == "text/html; charset=utf-8");
+  CHECK(response.staticBody != nullptr);
+  CHECK(response.staticBodySize == web::kIndexHtmlSize);
+  CHECK(response.data() == reinterpret_cast<const char*>(web::kIndexHtml));
+  CHECK(!response.gzip);
+}
+
 void apiRejectsMalformedInput() {
   FakeClock clock;
   FakeLight light;
@@ -255,6 +366,18 @@ void apiRejectsMalformedInput() {
                     "red=4096&green=0&blue=0&exposureMs=1", true}).status == 400);
   CHECK(api.handle({"PUT", "/api/settings",
                     "red=1&green=2&blue=3&exposureMs=0", true}).status == 400);
+  CHECK(api.handle({"PUT", "/api/settings",
+                    "red=1&green=2&blue=3&exposureMs=6000000", true}).status == 400);
+  CHECK(api.handle({"PUT", "/api/settings",
+                    "red=1&green=2&blue=3&exposureMs=1&compensate=2", true})
+            .status == 400);
+  CHECK(api.handle({"PUT", "/api/settings",
+                    "red=1&green=2&exposureMs=1", true}).status == 400);
+  CHECK(api.handle({"PUT", "/api/presets/0", "name=Bad&format=large", true})
+            .status == 400);
+  CHECK(api.handle({"PUT", "/api/presets/0",
+                    "name=1234567890123456789012345&format=120", true})
+            .status == 400);
   CHECK(api.handle({"POST", "/api/presets/42/load", "", true}).status == 404);
   CHECK(api.handle({"GET", "/not-here", ""}).status == 404);
   CHECK(api.handle({"POST", "/api/alignment/start", ""}).status == 403);
@@ -278,6 +401,20 @@ void httpParserEnforcesFramingAndControlHeader() {
       "POST /api/cancel HTTP/1.1\r\nContent-Length: 0\r\n"
       "Content-Length: 0\r\n\r\n";
   CHECK(parseHttpRequest(duplicateLength, 2048, request) == HttpParseStatus::Invalid);
+
+  const std::string nonNumericLength =
+      "POST /api/cancel HTTP/1.1\r\nContent-Length: nope\r\n\r\n";
+  CHECK(parseHttpRequest(nonNumericLength, 2048, request) == HttpParseStatus::Invalid);
+  const std::string missingSeparator =
+      "GET /api/state HTTP/1.1\r\nBroken header\r\n\r\n";
+  CHECK(parseHttpRequest(missingSeparator, 2048, request) == HttpParseStatus::Invalid);
+  const std::string hugeLength =
+      "POST /api/cancel HTTP/1.1\r\nContent-Length: 999999999999999999999999\r\n\r\n";
+  CHECK(parseHttpRequest(hugeLength, 2048, request) == HttpParseStatus::Invalid);
+  const std::string badProtocol = "GET /api/state NOPE\r\n\r\n";
+  CHECK(parseHttpRequest(badProtocol, 2048, request) == HttpParseStatus::Invalid);
+  CHECK(parseHttpRequest(std::string(2049, 'x'), 2048, request) ==
+        HttpParseStatus::Invalid);
 }
 
 void webUiKeepsOfflineDraftsAndPhoneLocalHistory() {
@@ -291,9 +428,13 @@ void webUiKeepsOfflineDraftsAndPhoneLocalHistory() {
   CHECK(html.find("History settings restored") != std::string::npos);
   CHECK(html.find("Delete history entry") != std::string::npos);
   CHECK(html.find("id=\"lock\"") != std::string::npos);
-  CHECK(html.find("data-nudge=\"red\"") != std::string::npos);
+  CHECK(html.find("data-fine=\"red\"") != std::string::npos);
+  CHECK(html.find("data-nudge") == std::string::npos);
   CHECK(html.find("id=\"testSection\"") != std::string::npos);
-  CHECK(html.find("Start strip") != std::string::npos);
+  CHECK(html.find("Change across strips") != std::string::npos);
+  CHECK(html.find("Seconds to move card") != std::string::npos);
+  CHECK(html.find("testSetting(value,index)") != std::string::npos);
+  CHECK(html.find("toFixed(2)") != std::string::npos);
   CHECK(html.find("navigator.wakeLock") != std::string::npos);
 
   const HttpResponse compressed{200, "text/html", "", "x", 1, true};
@@ -305,6 +446,9 @@ void webUiKeepsOfflineDraftsAndPhoneLocalHistory() {
 
 int main() {
   controllerRunsTimedExposure();
+  pwmConversionUsesTheFullTwelveBitRange();
+  controllerLoadsStoredWorkingSettings();
+  cancellationStopsExposureImmediately();
   exposureFailsSafeWhenHardwareGuardCannotArm();
   alignmentOverridesAndRestoresSafety();
   operatingModesReplaceEachOtherSafely();
@@ -312,10 +456,13 @@ int main() {
   uncompensatedExposureRunsAsSet();
   compensatedExposureClampsAtMaximumWithoutOverflow();
   presetsRoundTripIntoWorkingSettings();
+  presetsDeleteAndRejectMissingSlots();
   rejectsOutOfRangeSettings();
   workingSettingsPersistAfterQuietPeriod();
   modeStartPersistsPendingWorkingSettings();
   apiControlsDeviceAndSerializesState();
+  apiRunsExposureAndPresetLifecycles();
+  apiServesTheEmbeddedUiWithoutCopyingIt();
   apiRejectsMalformedInput();
   httpParserEnforcesFramingAndControlHeader();
   webUiKeepsOfflineDraftsAndPhoneLocalHistory();
