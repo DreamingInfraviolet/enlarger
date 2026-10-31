@@ -2,6 +2,7 @@
 #include "enlarger/EnlargerController.h"
 #include "enlarger/HttpProtocol.h"
 #include "enlarger/InMemoryStore.h"
+#include "enlarger/WebAssets.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -10,6 +11,10 @@
 namespace {
 
 using namespace enlarger;
+
+constexpr RgbLevels rgbPercent(unsigned red, unsigned green, unsigned blue) {
+  return {pwmFromPercent(red), pwmFromPercent(green), pwmFromPercent(blue)};
+}
 
 class FakeClock final : public IClock {
  public:
@@ -55,19 +60,19 @@ void controllerRunsTimedExposure() {
   InMemoryStore store;
   EnlargerController controller(light, store, clock);
 
-  CHECK(controller.setWorking({{25, 50, 75}, 1500}));
+  CHECK(controller.setWorking({rgbPercent(25, 50, 75), 1500}));
   CHECK(controller.startExposure());
   CHECK(controller.mode() == OperatingMode::Exposing);
-  CHECK((light.current == RgbLevels{33, 67, 100}));
-  CHECK(light.armedForMs == 2481);
+  CHECK((light.current == RgbLevels{1365, 2731, kPwmMaximum}));
+  CHECK(light.armedForMs == 2476);
 
-  clock.advance(2480);
+  clock.advance(2475);
   controller.tick();
   CHECK(controller.mode() == OperatingMode::Exposing);
 
-  CHECK(controller.setWorking({{1, 2, 3}, 4000}));
-  CHECK((light.current == RgbLevels{33, 67, 100}));
-  CHECK(controller.exposureTotalMs() == 2481);
+  CHECK(controller.setWorking({rgbPercent(1, 2, 3), 4000}));
+  CHECK((light.current == RgbLevels{1365, 2731, kPwmMaximum}));
+  CHECK(controller.exposureTotalMs() == 2476);
 
   clock.advance(1);
   controller.tick();
@@ -96,7 +101,7 @@ void alignmentOverridesAndRestoresSafety() {
 
   CHECK(controller.startAlignment());
   CHECK(controller.mode() == OperatingMode::Alignment);
-  CHECK((light.current == RgbLevels{100, 100, 100}));
+  CHECK((light.current == RgbLevels{kPwmMaximum, kPwmMaximum, kPwmMaximum}));
   controller.cancel();
   CHECK(controller.mode() == OperatingMode::Idle);
   CHECK(light.current == RgbLevels{});
@@ -108,31 +113,37 @@ void operatingModesReplaceEachOtherSafely() {
   InMemoryStore store;
   EnlargerController controller(light, store, clock);
 
-  CHECK(controller.setWorking({{20, 30, 40}, 1000}));
+  CHECK(controller.setWorking({rgbPercent(20, 30, 40), 1000}));
   CHECK(controller.startExposure());
   CHECK(controller.startAlignment());
   CHECK(controller.mode() == OperatingMode::Alignment);
-  CHECK((light.current == RgbLevels{100, 100, 100}));
+  CHECK((light.current == RgbLevels{kPwmMaximum, kPwmMaximum, kPwmMaximum}));
   clock.advance(2000);
   controller.tick();
   CHECK(controller.mode() == OperatingMode::Alignment);
 
   CHECK(controller.startExposure());
   CHECK(controller.mode() == OperatingMode::Exposing);
-  CHECK((light.current == RgbLevels{50, 75, 100}));
+  CHECK((light.current == RgbLevels{2048, 3073, kPwmMaximum}));
 }
 
 void dimmingAllChannelsEquallyDoesNotChangeExposure() {
-  const auto scaled = scaledForExposure({{50, 50, 50}, 1500});
-  CHECK((scaled.rgb == RgbLevels{100, 100, 100}));
+  const auto scaled = scaledForExposure({rgbPercent(50, 50, 50), 1500});
+  CHECK((scaled.rgb == RgbLevels{kPwmMaximum, kPwmMaximum, kPwmMaximum}));
   CHECK(scaled.exposureMs == 1500);
   CHECK(scaledForExposure({{0, 0, 0}, 1500}).exposureMs == 1500);
 }
 
 void uncompensatedExposureRunsAsSet() {
-  const WorkingSettings settings{{100, 20, 12}, 1000, false};
+  const WorkingSettings settings{rgbPercent(100, 20, 12), 1000, false};
   const auto scaled = scaledForExposure(settings);
   CHECK(scaled == settings);
+}
+
+void compensatedExposureClampsAtMaximumWithoutOverflow() {
+  const auto scaled =
+      scaledForExposure({{1, 1, kPwmMaximum}, kMaxExposureMs, true});
+  CHECK(scaled.exposureMs == kMaxExposureMs);
 }
 
 void presetsRoundTripIntoWorkingSettings() {
@@ -141,10 +152,10 @@ void presetsRoundTripIntoWorkingSettings() {
   InMemoryStore store;
   EnlargerController controller(light, store, clock);
 
-  const WorkingSettings portrait{{12, 34, 56}, 8200};
+  const WorkingSettings portrait{rgbPercent(12, 34, 56), 8200};
   CHECK(controller.setWorking(portrait));
   CHECK(controller.savePreset(2, "Portrait 8x10", FilmFormat::ThirtyFiveMm));
-  CHECK(controller.setWorking({{1, 2, 3}, 1000}));
+  CHECK(controller.setWorking({rgbPercent(1, 2, 3), 1000}));
   CHECK(controller.loadPreset(2));
   CHECK(controller.working() == portrait);
   CHECK(controller.preset(2).has_value());
@@ -157,8 +168,10 @@ void rejectsOutOfRangeSettings() {
   InMemoryStore store;
   EnlargerController controller(light, store, clock);
 
-  CHECK(!controller.setWorking({{101, 0, 0}, 1000}));
+  CHECK(!controller.setWorking({{static_cast<std::uint16_t>(kPwmMaximum + 1), 0, 0},
+                                1000}));
   CHECK(!controller.setWorking({{1, 2, 3}, 0}));
+  CHECK(controller.setWorking({{1, 2, 3}, 1}));
   CHECK(!controller.savePreset(kPresetCount, "No slot", FilmFormat::OneTwenty));
   CHECK(!controller.savePreset(0, "", FilmFormat::OneTwenty));
 }
@@ -168,7 +181,7 @@ void workingSettingsPersistAfterQuietPeriod() {
   FakeLight light;
   InMemoryStore store;
   EnlargerController controller(light, store, clock);
-  const WorkingSettings settings{{9, 8, 7}, 3200};
+  const WorkingSettings settings{rgbPercent(9, 8, 7), 3200};
 
   CHECK(controller.setWorking(settings));
   clock.advance(1999);
@@ -187,7 +200,7 @@ void modeStartPersistsPendingWorkingSettings() {
   FakeLight light;
   InMemoryStore store;
   EnlargerController controller(light, store, clock);
-  const WorkingSettings settings{{17, 18, 19}, 4200};
+  const WorkingSettings settings{rgbPercent(17, 18, 19), 4200};
 
   CHECK(controller.setWorking(settings));
   CHECK(controller.startAlignment());
@@ -203,18 +216,22 @@ void apiControlsDeviceAndSerializesState() {
   EnlargerController controller(light, store, clock);
   ApiRouter api(controller);
 
-  auto response = api.handle({"PUT", "/api/settings", "red=30&green=40&blue=50&exposureMs=2750", true});
+  auto response = api.handle({"PUT", "/api/settings",
+                              "red=55&green=2048&blue=4095&exposureMs=1", true});
   CHECK(response.status == 200);
-  CHECK((controller.working() == WorkingSettings{{30, 40, 50}, 2750}));
+  CHECK((controller.working() == WorkingSettings{{55, 2048, 4095}, 1}));
 
-  response = api.handle({"PUT", "/api/settings", "red=30&green=40&blue=50&exposureMs=2750&compensate=0", true});
+  response = api.handle({"PUT", "/api/settings",
+                         "red=55&green=2048&blue=4095&exposureMs=1&compensate=0",
+                         true});
   CHECK(response.status == 200);
-  CHECK((controller.working() == WorkingSettings{{30, 40, 50}, 2750, false}));
+  CHECK((controller.working() == WorkingSettings{{55, 2048, 4095}, 1, false}));
   CHECK(response.body.find("\"compensate\":false") != std::string::npos);
+  CHECK(response.body.find("\"red\":55") != std::string::npos);
 
   response = api.handle({"POST", "/api/alignment/start", "", true});
   CHECK(response.status == 200);
-  CHECK((light.current == RgbLevels{100, 100, 100}));
+  CHECK((light.current == RgbLevels{kPwmMaximum, kPwmMaximum, kPwmMaximum}));
 
   response = api.handle({"PUT", "/api/presets/0", "name=Fine+print&format=120", true});
   CHECK(response.status == 200);
@@ -234,6 +251,10 @@ void apiRejectsMalformedInput() {
   ApiRouter api(controller);
 
   CHECK(api.handle({"PUT", "/api/settings", "red=broken", true}).status == 400);
+  CHECK(api.handle({"PUT", "/api/settings",
+                    "red=4096&green=0&blue=0&exposureMs=1", true}).status == 400);
+  CHECK(api.handle({"PUT", "/api/settings",
+                    "red=1&green=2&blue=3&exposureMs=0", true}).status == 400);
   CHECK(api.handle({"POST", "/api/presets/42/load", "", true}).status == 404);
   CHECK(api.handle({"GET", "/not-here", ""}).status == 404);
   CHECK(api.handle({"POST", "/api/alignment/start", ""}).status == 403);
@@ -259,6 +280,16 @@ void httpParserEnforcesFramingAndControlHeader() {
   CHECK(parseHttpRequest(duplicateLength, 2048, request) == HttpParseStatus::Invalid);
 }
 
+void webUiKeepsOfflineDraftsAndPhoneLocalHistory() {
+  const std::string html(web::kIndexHtml, web::kIndexHtmlSize);
+  CHECK(html.find("enlarger-settings-draft-v1") != std::string::npos);
+  CHECK(html.find("enlarger-exposure-history-v1") != std::string::npos);
+  CHECK(html.find("Exposure history") != std::string::npos);
+  CHECK(html.find("Optional note") != std::string::npos);
+  CHECK(html.find("History settings restored") != std::string::npos);
+  CHECK(html.find("Delete history entry") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -268,6 +299,7 @@ int main() {
   operatingModesReplaceEachOtherSafely();
   dimmingAllChannelsEquallyDoesNotChangeExposure();
   uncompensatedExposureRunsAsSet();
+  compensatedExposureClampsAtMaximumWithoutOverflow();
   presetsRoundTripIntoWorkingSettings();
   rejectsOutOfRangeSettings();
   workingSettingsPersistAfterQuietPeriod();
@@ -275,6 +307,7 @@ int main() {
   apiControlsDeviceAndSerializesState();
   apiRejectsMalformedInput();
   httpParserEnforcesFramingAndControlHeader();
+  webUiKeepsOfflineDraftsAndPhoneLocalHistory();
 
   if (failures == 0) {
     std::cout << "All tests passed\n";

@@ -140,11 +140,12 @@ HttpResponse ApiRouter::handle(const HttpRequest& request) {
     if (!parseUnsigned(fields, "red", red) ||
         !parseUnsigned(fields, "green", green) ||
         !parseUnsigned(fields, "blue", blue) ||
-        !parseUnsigned(fields, "exposureMs", exposureMs) || red > 100 ||
-        green > 100 || blue > 100 || exposureMs > UINT32_MAX || compensate > 1 ||
-        !controller_.setWorking({{static_cast<std::uint8_t>(red),
-                                  static_cast<std::uint8_t>(green),
-                                  static_cast<std::uint8_t>(blue)},
+        !parseUnsigned(fields, "exposureMs", exposureMs) || red > kPwmMaximum ||
+        green > kPwmMaximum || blue > kPwmMaximum || exposureMs > UINT32_MAX ||
+        compensate > 1 ||
+        !controller_.setWorking({{static_cast<std::uint16_t>(red),
+                                  static_cast<std::uint16_t>(green),
+                                  static_cast<std::uint16_t>(blue)},
                                  static_cast<std::uint32_t>(exposureMs),
                                  compensate == 1})) {
       return error(400, "Invalid settings");

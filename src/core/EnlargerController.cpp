@@ -115,7 +115,7 @@ void EnlargerController::applyOutput() {
       light_.set(activeExposure_.rgb);
       break;
     case OperatingMode::Alignment:
-      light_.set({100, 100, 100});
+      light_.set({kPwmMaximum, kPwmMaximum, kPwmMaximum});
       break;
   }
 }

@@ -4,8 +4,11 @@ A device-hosted, mobile-first controller for an Arduino UNO R4 WiFi photo enlarg
 
 ## What it does
 
-- Sets red, green, and blue output independently from 0–100%.
-- Runs timed exposures from 0.1 to 5,999.9 seconds, with cancellation and a live countdown.
+- Sets red, green, and blue output independently across the full 12-bit PWM range.
+- Accepts decimal RGB percentages in the UI and rounds each to the nearest of 4,096 PWM levels.
+- Runs timed exposures from 0.001 to 5,999.9 seconds, with cancellation and a live countdown.
+- Keeps unsent control changes as a phone-local draft and automatically applies them after reconnecting.
+- Records exposure history with editable optional notes, widely separated Restore/Delete controls, and one-tap settings restore in the phone's browser storage.
 - Stores eight named preset slots in the UNO R4's data flash.
 - Tags presets as 35 mm or 120 for filtering on the phone.
 - Runs an alignment mode at R/G/B 100% until cancelled.
@@ -62,7 +65,7 @@ platformio device monitor --baud 115200
 
 After boot, connect the phone to the configured Wi-Fi network, then open <http://192.168.4.1>. Some phones warn that this network has no internet; choose the option to remain connected.
 
-The built firmware stores presets and working settings in two alternating, checksummed data-flash images so an interrupted write can fall back to the previous copy. Working-setting writes are delayed until controls have been idle for two seconds, avoiding a flash write for every slider event, and are flushed before a mode starts. Outputs remain off if Wi-Fi startup fails or the independent exposure safety timer cannot be armed.
+The built firmware stores presets and working settings in two alternating, checksummed data-flash images so an interrupted write can fall back to the previous copy. Version 2 percentage-based settings are migrated to 12-bit values on first boot without clearing presets. Working-setting writes are delayed until controls have been idle for two seconds, avoiding a flash write for every slider event, and are flushed before a mode starts. Outputs remain off if Wi-Fi startup fails or the independent exposure safety timer cannot be armed.
 
 ## Architecture
 
@@ -80,10 +83,12 @@ The code keeps policy separate from hardware:
 
 The UI uses URL-encoded request bodies to keep the embedded parser small. Every state-changing request must include `X-Enlarger-Request: 1`; this prevents an unrelated page open on the phone from submitting browser form requests to the lamp controller.
 
+Pending settings and exposure history are stored only in browser `localStorage` on the phone. They are not written to the controller, Raspberry Pi, or another phone. Clearing browser site data removes them.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/state` | Current working settings, mode, remaining time, and presets |
-| `PUT` | `/api/settings` | Set `red`, `green`, `blue`, and `exposureMs` |
+| `PUT` | `/api/settings` | Set raw 12-bit `red`, `green`, `blue` values (0–4,095) and `exposureMs` |
 | `POST` | `/api/exposure/start` | Start the working exposure |
 | `POST` | `/api/exposure/cancel` | Stop immediately |
 | `POST` | `/api/alignment/start` | Set all channels to 100% |
@@ -96,6 +101,6 @@ The UI uses URL-encoded request bodies to keep the embedded parser small. Every 
 
 - Eight preset slots.
 - Preset names are limited to 24 UTF-8 bytes.
-- Exposure range is 0.1–5,999.9 seconds.
+- Exposure range is 0.001–5,999.9 seconds in 1 ms increments.
 - Starting exposure ends alignment mode; starting alignment ends a running exposure.
 - An exposure snapshots its RGB levels and duration when it starts, so edits or preset loads cannot alter a running exposure.

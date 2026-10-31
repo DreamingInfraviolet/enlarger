@@ -9,8 +9,8 @@
 namespace enlarger::arduino {
 namespace {
 constexpr std::uint32_t kMagic = 0x454E4C47;  // ENLG
-constexpr std::uint16_t kVersion = 2;
-constexpr int kPwmMaximum = 4095;
+constexpr std::uint16_t kVersion = 3;
+constexpr std::uint16_t kLegacyVersion = 2;
 constexpr int kImageStride = 1024;
 }  // namespace
 
@@ -33,15 +33,9 @@ void PwmLightOutput::begin() {
 }
 
 void PwmLightOutput::set(const RgbLevels& levels) {
-  analogWrite(redPin_, duty(levels.red));
-  analogWrite(greenPin_, duty(levels.green));
-  analogWrite(bluePin_, duty(levels.blue));
-}
-
-int PwmLightOutput::duty(std::uint8_t percent) {
-  if (percent == 0) return 0;
-  if (percent >= 100) return kPwmMaximum;
-  return (static_cast<int>(percent) * kPwmMaximum + 50) / 100;
+  analogWrite(redPin_, levels.red);
+  analogWrite(greenPin_, levels.green);
+  analogWrite(bluePin_, levels.blue);
 }
 
 bool PwmLightOutput::armAutoOff(std::uint32_t durationMs) {
@@ -76,8 +70,16 @@ void PwmLightOutput::safetyTick() {
 }
 
 EepromSettingsStore::EepromSettingsStore() {
+  static_assert(sizeof(LegacyStoredSettings) == 8,
+                "Version 2 settings layout must remain readable");
+  static_assert(sizeof(LegacyStoredPreset) == 36,
+                "Version 2 preset layout must remain readable");
+  static_assert(offsetof(LegacyImage, checksum) == 308,
+                "Version 2 image layout must remain readable");
   static_assert(sizeof(Image) <= kImageStride,
                 "Preset image should fit in one EEPROM erase block");
+  static_assert(sizeof(LegacyImage) <= kImageStride,
+                "Legacy preset image should fit in one EEPROM erase block");
   Image first{};
   Image second{};
   EEPROM.get(0, first);
@@ -92,9 +94,27 @@ EepromSettingsStore::EepromSettingsStore() {
     image_ = second;
     currentAddress_ = kImageStride;
   } else {
-    reset();
-    currentAddress_ = kImageStride;
-    persist();
+    LegacyImage legacyFirst{};
+    LegacyImage legacySecond{};
+    EEPROM.get(0, legacyFirst);
+    EEPROM.get(kImageStride, legacySecond);
+    const bool legacyFirstValid = validLegacyImage(legacyFirst);
+    const bool legacySecondValid = validLegacyImage(legacySecond);
+    if (legacyFirstValid &&
+        (!legacySecondValid ||
+         static_cast<std::int32_t>(legacyFirst.sequence - legacySecond.sequence) > 0)) {
+      image_ = migrate(legacyFirst);
+      currentAddress_ = 0;
+      persist();
+    } else if (legacySecondValid) {
+      image_ = migrate(legacySecond);
+      currentAddress_ = kImageStride;
+      persist();
+    } else {
+      reset();
+      currentAddress_ = kImageStride;
+      persist();
+    }
   }
 }
 
@@ -145,7 +165,8 @@ bool EepromSettingsStore::deletePreset(std::size_t slot) {
 EepromSettingsStore::StoredSettings EepromSettingsStore::encode(
     const WorkingSettings& settings) {
   return {settings.rgb.red, settings.rgb.green, settings.rgb.blue,
-          static_cast<std::uint8_t>(settings.compensate ? 0 : 1), settings.exposureMs};
+          static_cast<std::uint8_t>(settings.compensate ? 0 : 1), 0,
+          settings.exposureMs};
 }
 
 WorkingSettings EepromSettingsStore::decode(const StoredSettings& settings) {
@@ -153,18 +174,59 @@ WorkingSettings EepromSettingsStore::decode(const StoredSettings& settings) {
           settings.uncompensated == 0};
 }
 
-std::uint32_t EepromSettingsStore::checksum(const Image& image) {
-  const auto* bytes = reinterpret_cast<const std::uint8_t*>(&image);
+WorkingSettings EepromSettingsStore::decodeLegacy(
+    const LegacyStoredSettings& settings) {
+  return {{pwmFromPercent(settings.red), pwmFromPercent(settings.green),
+           pwmFromPercent(settings.blue)},
+          settings.exposureMs, settings.uncompensated == 0};
+}
+
+EepromSettingsStore::Image EepromSettingsStore::migrate(
+    const LegacyImage& legacy) {
+  Image migrated{};
+  migrated.magic = kMagic;
+  migrated.version = kVersion;
+  migrated.sequence = legacy.sequence;
+  migrated.working = encode(decodeLegacy(legacy.working));
+  for (std::size_t slot = 0; slot < kPresetCount; ++slot) {
+    const LegacyStoredPreset& oldPreset = legacy.presets[slot];
+    if (oldPreset.occupied == 0) continue;
+    StoredPreset& newPreset = migrated.presets[slot];
+    newPreset.occupied = 1;
+    newPreset.format = oldPreset.format;
+    std::memcpy(newPreset.name, oldPreset.name, sizeof(newPreset.name));
+    newPreset.name[kMaxPresetNameLength] = '\0';
+    newPreset.settings = encode(decodeLegacy(oldPreset.settings));
+  }
+  return migrated;
+}
+
+std::uint32_t EepromSettingsStore::checksumBytes(const void* data,
+                                                 std::size_t size) {
+  const auto* bytes = static_cast<const std::uint8_t*>(data);
   std::uint32_t value = 2166136261u;
-  for (std::size_t index = 0; index < offsetof(Image, checksum); ++index) {
+  for (std::size_t index = 0; index < size; ++index) {
     value ^= bytes[index];
     value *= 16777619u;
   }
   return value;
 }
 
+std::uint32_t EepromSettingsStore::checksum(const Image& image) {
+  return checksumBytes(&image, offsetof(Image, checksum));
+}
+
+std::uint32_t EepromSettingsStore::checksum(const LegacyImage& image) {
+  return checksumBytes(&image, offsetof(LegacyImage, checksum));
+}
+
 bool EepromSettingsStore::validImage(const Image& image) {
   return image.magic == kMagic && image.version == kVersion &&
+         image.checksum == checksum(image);
+}
+
+bool EepromSettingsStore::validLegacyImage(const LegacyImage& image) {
+  return image.magic == kMagic && image.version == kLegacyVersion &&
          image.checksum == checksum(image);
 }
 

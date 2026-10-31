@@ -23,7 +23,6 @@ class PwmLightOutput final : public ILightOutput {
   void disarmAutoOff() override;
 
  private:
-  static int duty(std::uint8_t percent);
   static void timerCallback(timer_callback_args_t* args);
   void safetyTick();
   pin_size_t redPin_;
@@ -46,10 +45,11 @@ class EepromSettingsStore final : public ISettingsStore {
 
  private:
   struct StoredSettings {
-    std::uint8_t red;
-    std::uint8_t green;
-    std::uint8_t blue;
+    std::uint16_t red;
+    std::uint16_t green;
+    std::uint16_t blue;
     std::uint8_t uncompensated;
+    std::uint8_t reserved;
     std::uint32_t exposureMs;
   };
 
@@ -71,10 +71,41 @@ class EepromSettingsStore final : public ISettingsStore {
     std::uint32_t checksum;
   };
 
+  struct LegacyStoredSettings {
+    std::uint8_t red;
+    std::uint8_t green;
+    std::uint8_t blue;
+    std::uint8_t uncompensated;
+    std::uint32_t exposureMs;
+  };
+
+  struct LegacyStoredPreset {
+    std::uint8_t occupied;
+    std::uint8_t format;
+    char name[kMaxPresetNameLength + 1];
+    std::uint8_t reserved;
+    LegacyStoredSettings settings;
+  };
+
+  struct LegacyImage {
+    std::uint32_t magic;
+    std::uint16_t version;
+    std::uint16_t reserved;
+    std::uint32_t sequence;
+    LegacyStoredSettings working;
+    LegacyStoredPreset presets[kPresetCount];
+    std::uint32_t checksum;
+  };
+
   static StoredSettings encode(const WorkingSettings& settings);
   static WorkingSettings decode(const StoredSettings& settings);
+  static WorkingSettings decodeLegacy(const LegacyStoredSettings& settings);
+  static Image migrate(const LegacyImage& legacy);
+  static std::uint32_t checksumBytes(const void* data, std::size_t size);
   static std::uint32_t checksum(const Image& image);
+  static std::uint32_t checksum(const LegacyImage& image);
   static bool validImage(const Image& image);
+  static bool validLegacyImage(const LegacyImage& image);
   bool persist();
   void reset();
 
