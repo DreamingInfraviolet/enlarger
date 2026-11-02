@@ -49,7 +49,8 @@ class EepromSettingsStore final : public ISettingsStore {
     std::uint16_t green;
     std::uint16_t blue;
     std::uint8_t uncompensated;
-    std::uint8_t reserved;
+    // Zero is the legacy version-3 sentinel and decodes as 100%.
+    std::uint8_t brightnessPercent;
     std::uint32_t exposureMs;
   };
 

@@ -70,6 +70,12 @@ void PwmLightOutput::safetyTick() {
 }
 
 EepromSettingsStore::EepromSettingsStore() {
+  static_assert(sizeof(StoredSettings) == 12,
+                "Version 3 settings layout must remain readable");
+  static_assert(sizeof(StoredPreset) == 40,
+                "Version 3 preset layout must remain readable");
+  static_assert(offsetof(Image, checksum) == 344,
+                "Version 3 image layout must remain readable");
   static_assert(sizeof(LegacyStoredSettings) == 8,
                 "Version 2 settings layout must remain readable");
   static_assert(sizeof(LegacyStoredPreset) == 36,
@@ -165,13 +171,16 @@ bool EepromSettingsStore::deletePreset(std::size_t slot) {
 EepromSettingsStore::StoredSettings EepromSettingsStore::encode(
     const WorkingSettings& settings) {
   return {settings.rgb.red, settings.rgb.green, settings.rgb.blue,
-          static_cast<std::uint8_t>(settings.compensate ? 0 : 1), 0,
+          static_cast<std::uint8_t>(settings.compensate ? 0 : 1),
+          settings.brightnessPercent,
           settings.exposureMs};
 }
 
 WorkingSettings EepromSettingsStore::decode(const StoredSettings& settings) {
   return {{settings.red, settings.green, settings.blue}, settings.exposureMs,
-          settings.uncompensated == 0};
+          settings.uncompensated == 0,
+          settings.brightnessPercent == 0 ? static_cast<std::uint8_t>(100)
+                                          : settings.brightnessPercent};
 }
 
 WorkingSettings EepromSettingsStore::decodeLegacy(

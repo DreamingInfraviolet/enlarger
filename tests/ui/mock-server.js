@@ -21,7 +21,7 @@ function reset() {
     remainingMs: 0,
     exposureTotalMs: 0,
     actualExposureMs: 4000,
-    working: {red: 1024, green: 2048, blue: 3071, exposureMs: 4000, compensate: true},
+    working: {red: 1024, green: 2048, blue: 3071, exposureMs: 4000, compensate: true, brightness: 100},
     presets: Array(8).fill(null),
   };
   offline = false;
@@ -74,7 +74,8 @@ function readBody(req) {
 function validWorking(working) {
   return ['red', 'green', 'blue'].every(key => Number.isInteger(working[key]) && working[key] >= 0 && working[key] <= PWM_MAX) &&
     Number.isInteger(working.exposureMs) && working.exposureMs >= 1 && working.exposureMs <= 5_999_900 &&
-    typeof working.compensate === 'boolean';
+    typeof working.compensate === 'boolean' &&
+    Number.isInteger(working.brightness) && working.brightness >= 1 && working.brightness <= 100;
 }
 
 reset();
@@ -121,6 +122,7 @@ const server = http.createServer(async (req, res) => {
       blue: Number(fields.get('blue')),
       exposureMs: Number(fields.get('exposureMs')),
       compensate: fields.get('compensate') === '1',
+      brightness: Number(fields.get('brightness')),
     };
     if (!validWorking(working)) return sendJson(res, {error: 'Invalid settings'}, 400);
     state.working = working;
@@ -162,7 +164,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && presetMatch[2] === '/load') {
       const preset = state.presets[slot];
       if (!preset) return sendJson(res, {error: 'Preset is empty'}, 404);
-      state.working = {red: preset.red, green: preset.green, blue: preset.blue, exposureMs: preset.exposureMs, compensate: preset.compensate};
+      state.working = {red: preset.red, green: preset.green, blue: preset.blue, exposureMs: preset.exposureMs, compensate: preset.compensate, brightness: preset.brightness};
       return sendState(res);
     }
     if (req.method === 'DELETE' && !presetMatch[2]) {

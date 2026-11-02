@@ -134,8 +134,13 @@ HttpResponse ApiRouter::handle(const HttpRequest& request) {
     const auto fields = parseForm(request.body);
     unsigned long red = 0, green = 0, blue = 0, exposureMs = 0;
     unsigned long compensate = controller_.working().compensate ? 1 : 0;
+    unsigned long brightness = controller_.working().brightnessPercent;
     if (fields.count("compensate") != 0 &&
         !parseUnsigned(fields, "compensate", compensate)) {
+      return error(400, "Invalid settings");
+    }
+    if (fields.count("brightness") != 0 &&
+        !parseUnsigned(fields, "brightness", brightness)) {
       return error(400, "Invalid settings");
     }
     if (!parseUnsigned(fields, "red", red) ||
@@ -143,12 +148,13 @@ HttpResponse ApiRouter::handle(const HttpRequest& request) {
         !parseUnsigned(fields, "blue", blue) ||
         !parseUnsigned(fields, "exposureMs", exposureMs) || red > kPwmMaximum ||
         green > kPwmMaximum || blue > kPwmMaximum || exposureMs > UINT32_MAX ||
-        compensate > 1 ||
+        compensate > 1 || brightness < 1 || brightness > 100 ||
         !controller_.setWorking({{static_cast<std::uint16_t>(red),
                                   static_cast<std::uint16_t>(green),
                                   static_cast<std::uint16_t>(blue)},
                                  static_cast<std::uint32_t>(exposureMs),
-                                 compensate == 1})) {
+                                 compensate == 1,
+                                 static_cast<std::uint8_t>(brightness)})) {
       return error(400, "Invalid settings");
     }
     return stateResponse();
@@ -217,6 +223,7 @@ HttpResponse ApiRouter::stateResponse() const {
        << ",\"blue\":" << static_cast<unsigned>(working.rgb.blue)
        << ",\"exposureMs\":" << working.exposureMs
        << ",\"compensate\":" << (working.compensate ? "true" : "false")
+       << ",\"brightness\":" << static_cast<unsigned>(working.brightnessPercent)
        << "},\"presets\":[";
   for (std::size_t slot = 0; slot < kPresetCount; ++slot) {
     if (slot != 0) json << ',';
@@ -231,7 +238,9 @@ HttpResponse ApiRouter::stateResponse() const {
          << static_cast<unsigned>(preset->settings.rgb.red) << ",\"green\":"
          << static_cast<unsigned>(preset->settings.rgb.green) << ",\"blue\":"
          << static_cast<unsigned>(preset->settings.rgb.blue)
-         << ",\"exposureMs\":" << preset->settings.exposureMs << '}';
+         << ",\"exposureMs\":" << preset->settings.exposureMs
+         << ",\"brightness\":"
+         << static_cast<unsigned>(preset->settings.brightnessPercent) << '}';
   }
   json << "]}";
   return {200, "application/json; charset=utf-8", json.str()};

@@ -172,6 +172,20 @@ void dimmingAllChannelsEquallyDoesNotChangeExposure() {
   CHECK(scaledForExposure({{0, 0, 0}, 1500}).exposureMs == 1500);
 }
 
+void masterBrightnessScalesAllChannelsAfterCompensation() {
+  const auto uncompensated =
+      scaledForExposure({rgbPercent(100, 50, 25), 2000, false, 10});
+  CHECK((uncompensated.rgb == RgbLevels{410, 205, 102}));
+  CHECK(uncompensated.exposureMs == 2000);
+  CHECK(uncompensated.brightnessPercent == 10);
+
+  const auto compensated =
+      scaledForExposure({rgbPercent(25, 50, 75), 1500, true, 20});
+  CHECK((compensated.rgb == RgbLevels{273, 546, 819}));
+  CHECK(compensated.exposureMs == 2476);
+  CHECK(compensated.brightnessPercent == 20);
+}
+
 void uncompensatedExposureRunsAsSet() {
   const WorkingSettings settings{rgbPercent(100, 20, 12), 1000, false};
   const auto scaled = scaledForExposure(settings);
@@ -190,7 +204,7 @@ void presetsRoundTripIntoWorkingSettings() {
   InMemoryStore store;
   EnlargerController controller(light, store, clock);
 
-  const WorkingSettings portrait{rgbPercent(12, 34, 56), 8200};
+  const WorkingSettings portrait{rgbPercent(12, 34, 56), 8200, true, 37};
   CHECK(controller.setWorking(portrait));
   CHECK(controller.savePreset(2, "Portrait 8x10", FilmFormat::ThirtyFiveMm));
   CHECK(controller.setWorking({rgbPercent(1, 2, 3), 1000}));
@@ -224,6 +238,8 @@ void rejectsOutOfRangeSettings() {
   CHECK(!controller.setWorking({{static_cast<std::uint16_t>(kPwmMaximum + 1), 0, 0},
                                 1000}));
   CHECK(!controller.setWorking({{1, 2, 3}, 0}));
+  CHECK(!controller.setWorking({{1, 2, 3}, 1000, true, 0}));
+  CHECK(!controller.setWorking({{1, 2, 3}, 1000, true, 101}));
   CHECK(controller.setWorking({{1, 2, 3}, 1}));
   CHECK(!controller.savePreset(kPresetCount, "No slot", FilmFormat::OneTwenty));
   CHECK(!controller.savePreset(0, "", FilmFormat::OneTwenty));
@@ -275,11 +291,13 @@ void apiControlsDeviceAndSerializesState() {
   CHECK((controller.working() == WorkingSettings{{55, 2048, 4095}, 1}));
 
   response = api.handle({"PUT", "/api/settings",
-                         "red=55&green=2048&blue=4095&exposureMs=1&compensate=0",
+                         "red=55&green=2048&blue=4095&exposureMs=1&compensate=0&brightness=23",
                          true});
   CHECK(response.status == 200);
-  CHECK((controller.working() == WorkingSettings{{55, 2048, 4095}, 1, false}));
+  CHECK((controller.working() ==
+         WorkingSettings{{55, 2048, 4095}, 1, false, 23}));
   CHECK(response.body.find("\"compensate\":false") != std::string::npos);
+  CHECK(response.body.find("\"brightness\":23") != std::string::npos);
   CHECK(response.body.find("\"red\":55") != std::string::npos);
 
   response = api.handle({"POST", "/api/alignment/start", "", true});
@@ -372,6 +390,12 @@ void apiRejectsMalformedInput() {
                     "red=1&green=2&blue=3&exposureMs=1&compensate=2", true})
             .status == 400);
   CHECK(api.handle({"PUT", "/api/settings",
+                    "red=1&green=2&blue=3&exposureMs=1&brightness=0", true})
+            .status == 400);
+  CHECK(api.handle({"PUT", "/api/settings",
+                    "red=1&green=2&blue=3&exposureMs=1&brightness=101", true})
+            .status == 400);
+  CHECK(api.handle({"PUT", "/api/settings",
                     "red=1&green=2&exposureMs=1", true}).status == 400);
   CHECK(api.handle({"PUT", "/api/presets/0", "name=Bad&format=large", true})
             .status == 400);
@@ -428,6 +452,7 @@ void webUiKeepsOfflineDraftsAndPhoneLocalHistory() {
   CHECK(html.find("History settings restored") != std::string::npos);
   CHECK(html.find("Delete history entry") != std::string::npos);
   CHECK(html.find("id=\"lock\"") != std::string::npos);
+  CHECK(html.find("id=\"lightBrightness\"") != std::string::npos);
   CHECK(html.find("data-fine=\"red\"") != std::string::npos);
   CHECK(html.find("data-nudge") == std::string::npos);
   CHECK(html.find("id=\"testSection\"") != std::string::npos);
@@ -454,6 +479,7 @@ int main() {
   alignmentOverridesAndRestoresSafety();
   operatingModesReplaceEachOtherSafely();
   dimmingAllChannelsEquallyDoesNotChangeExposure();
+  masterBrightnessScalesAllChannelsAfterCompensation();
   uncompensatedExposureRunsAsSet();
   compensatedExposureClampsAtMaximumWithoutOverflow();
   presetsRoundTripIntoWorkingSettings();

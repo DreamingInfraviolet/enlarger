@@ -34,11 +34,13 @@ struct WorkingSettings {
   RgbLevels rgb{kPwmMaximum, kPwmMaximum, kPwmMaximum};
   std::uint32_t exposureMs = 10'000;
   bool compensate = true;
+  std::uint8_t brightnessPercent = 100;
 };
 
 inline bool operator==(const WorkingSettings& lhs, const WorkingSettings& rhs) {
   return lhs.rgb == rhs.rgb && lhs.exposureMs == rhs.exposureMs &&
-         lhs.compensate == rhs.compensate;
+         lhs.compensate == rhs.compensate &&
+         lhs.brightnessPercent == rhs.brightnessPercent;
 }
 
 enum class FilmFormat : std::uint8_t {
@@ -61,33 +63,40 @@ enum class OperatingMode : std::uint8_t {
 inline bool valid(const WorkingSettings& settings) {
   return settings.rgb.red <= kPwmMaximum && settings.rgb.green <= kPwmMaximum &&
          settings.rgb.blue <= kPwmMaximum && settings.exposureMs >= kMinExposureMs &&
-         settings.exposureMs <= kMaxExposureMs;
+         settings.exposureMs <= kMaxExposureMs &&
+         settings.brightnessPercent >= 1 && settings.brightnessPercent <= 100;
 }
 
 inline WorkingSettings scaledForExposure(const WorkingSettings& settings) {
+  WorkingSettings scaled = settings;
   const unsigned brightest =
       std::max({settings.rgb.red, settings.rgb.green, settings.rgb.blue});
-  if (brightest == 0 || !settings.compensate) {
-    return settings;
+  if (brightest != 0 && settings.compensate) {
+    const auto compensate = [brightest](std::uint16_t level) {
+      return static_cast<std::uint16_t>(
+          (static_cast<std::uint32_t>(level) * kPwmMaximum + brightest / 2) /
+          brightest);
+    };
+    scaled.rgb = {compensate(settings.rgb.red), compensate(settings.rgb.green),
+                  compensate(settings.rgb.blue)};
+    const auto atLeastOne = [](std::uint16_t level) {
+      return static_cast<double>(std::max<std::uint16_t>(level, 1));
+    };
+    const double geometricMean =
+        std::cbrt(atLeastOne(scaled.rgb.red) * atLeastOne(scaled.rgb.green) *
+                  atLeastOne(scaled.rgb.blue));
+    const double exposureMs = std::round(
+        static_cast<double>(settings.exposureMs) * kPwmMaximum / geometricMean);
+    scaled.exposureMs = static_cast<std::uint32_t>(
+        std::min(exposureMs, static_cast<double>(kMaxExposureMs)));
   }
-  const auto scale = [brightest](std::uint16_t level) {
+  const auto dim = [&settings](std::uint16_t level) {
     return static_cast<std::uint16_t>(
-        (static_cast<std::uint32_t>(level) * kPwmMaximum + brightest / 2) /
-        brightest);
+        (static_cast<std::uint32_t>(level) * settings.brightnessPercent + 50u) /
+        100u);
   };
-  const RgbLevels levels{scale(settings.rgb.red), scale(settings.rgb.green),
-                         scale(settings.rgb.blue)};
-  const auto atLeastOne = [](std::uint16_t level) {
-    return static_cast<double>(std::max<std::uint16_t>(level, 1));
-  };
-  const double geometricMean =
-      std::cbrt(atLeastOne(levels.red) * atLeastOne(levels.green) * atLeastOne(levels.blue));
-  const double exposureMs = std::round(
-      static_cast<double>(settings.exposureMs) * kPwmMaximum / geometricMean);
-  return {levels,
-          static_cast<std::uint32_t>(
-              std::min(exposureMs, static_cast<double>(kMaxExposureMs))),
-          true};
+  scaled.rgb = {dim(scaled.rgb.red), dim(scaled.rgb.green), dim(scaled.rgb.blue)};
+  return scaled;
 }
 
 inline bool validPresetName(const std::string& name) {

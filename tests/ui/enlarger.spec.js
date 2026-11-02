@@ -31,6 +31,7 @@ async function configureSweep(page, options = {}) {
     gap: 0.01,
     best: 2,
     compensate: false,
+    brightness: 100,
     ...options,
   };
   await openSection(page, 'testSection');
@@ -44,6 +45,7 @@ async function configureSweep(page, options = {}) {
   await fillAndBlur(page.locator('#testEnd'), config.end);
   await fillAndBlur(page.locator('#testCount'), config.count);
   await fillAndBlur(page.locator('#testGap'), config.gap);
+  await fillAndBlur(page.locator('#testBrightness'), config.brightness);
   if (config.compensate) await page.locator('#testCompensate').check();
   else await page.locator('#testCompensate').uncheck();
   await page.locator(`[data-test-band="${config.best}"]`).click();
@@ -152,6 +154,18 @@ test('RGB accepts fractions, displays two decimals, and fine rollers drag both w
   await expect.poll(async () => (await controller(request)).state.working.red).toBe(beforeTap - 15);
 });
 
+test('exposure brightness scales independently from screen brightness and syncs', async ({page, request}) => {
+  await expect(page.locator('#lightBrightness')).toHaveValue('100');
+  await expect(page.locator('#lightBrightnessValue')).toHaveText('100%');
+  await page.locator('#lightBrightness').evaluate(input => {
+    input.value = '12';
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+  });
+  await expect(page.locator('#lightBrightnessValue')).toHaveText('12%');
+  await expect(page.locator('#brightness')).toHaveValue('100');
+  await expect.poll(async () => (await controller(request)).state.working.brightness).toBe(12);
+});
+
 test('print/light inversion and roller wheel preserve the underlying PWM value', async ({page, request}) => {
   await expect(page.locator('#redN')).toHaveValue('25.01');
   const original = (await controller(request)).state.working.red;
@@ -178,6 +192,7 @@ test('coarse RGB and exposure controls lock safely and persist the lock', async 
   await expect(page.locator('#lock')).toHaveText('Unlock controls');
   await expect(page.locator('#red')).toBeDisabled();
   await expect(page.locator('#seconds')).toBeDisabled();
+  await expect(page.locator('#lightBrightness')).toBeDisabled();
   await expect(page.locator('[data-fine="red"]')).toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('#expose')).toBeEnabled();
   await page.reload();
@@ -209,15 +224,17 @@ test('compensated result updates live and 1 ms exposure remains valid', async ({
 test('offline drafts survive reload and replace stale controller values after reconnect', async ({page, request}) => {
   await setOffline(request, true);
   await page.locator('#redN').fill('12.34');
+  await page.locator('#lightBrightness').evaluate(input => { input.value = '35'; input.dispatchEvent(new Event('input', {bubbles: true})); });
   await fillAndBlur(page.locator('#seconds'), '1.234');
   await expect(page.locator('#connection')).toHaveText('Offline');
   expect(await page.evaluate(() => localStorage.getItem('enlarger-settings-draft-v1'))).not.toBeNull();
   await page.reload();
   await expect(page.locator('#redN')).toHaveValue('12.33');
   await expect(page.locator('#seconds')).toHaveValue('1.234');
+  await expect(page.locator('#lightBrightness')).toHaveValue('35');
   await setOffline(request, false);
   await expect(page.locator('#connection')).toHaveText('Connected', {timeout: 4000});
-  await expect.poll(async () => (await controller(request)).state.working).toMatchObject({red: 505, exposureMs: 1234});
+  await expect.poll(async () => (await controller(request)).state.working).toMatchObject({red: 505, exposureMs: 1234, brightness: 35});
   expect(await page.evaluate(() => localStorage.getItem('enlarger-settings-draft-v1'))).toBeNull();
 });
 
@@ -225,6 +242,7 @@ test('exposure countdown, cancellation, history notes, restore, and delete work'
   await page.locator('#compensate').uncheck();
   await fillAndBlur(page.locator('#seconds'), '0.5');
   await page.locator('#redN').fill('22.22');
+  await page.locator('#lightBrightness').evaluate(input => { input.value = '30'; input.dispatchEvent(new Event('input', {bubbles: true})); });
   await page.locator('#expose').click();
   await expect(page.locator('#expose')).toContainText('STOP EXPOSURE');
   await page.locator('#expose').click();
@@ -233,15 +251,18 @@ test('exposure countdown, cancellation, history notes, restore, and delete work'
   await expect(page.locator('.historyitem')).toHaveCount(1);
   await expect(page.locator('.historyitem')).not.toContainText('Running');
   await expect(page.locator('.historydetails')).not.toContainText('actual');
+  await expect(page.locator('.historydetails')).toContainText('30% light');
   await page.locator('.historynote').fill('grade 2, first print');
   await page.reload();
   await openSection(page, 'historySection');
   await expect(page.locator('.historynote')).toHaveValue('grade 2, first print');
 
   await page.locator('#redN').fill('80');
+  await page.locator('#lightBrightness').evaluate(input => { input.value = '90'; input.dispatchEvent(new Event('input', {bubbles: true})); });
   await expect.poll(async () => (await controller(request)).state.working.red).toBe(3276);
   await page.locator('.historyaction.restore').click();
   await expect.poll(async () => (await controller(request)).state.working.red).toBe(910);
+  await expect.poll(async () => (await controller(request)).state.working.brightness).toBe(30);
   const buttons = await page.locator('.historyactions button').evaluateAll(nodes => nodes.map(node => ({text: node.textContent, x: node.getBoundingClientRect().x})));
   expect(Math.abs(buttons[0].x - buttons[1].x)).toBeGreaterThan(100);
   await page.locator('.historyaction.delete').click();
@@ -278,17 +299,20 @@ test('brightness and collapsed workflow state persist after reload', async ({pag
 
 test('presets save, filter, lock, load, and delete', async ({page, request}) => {
   await openSection(page, 'presetsSection');
+  await page.locator('#lightBrightness').evaluate(input => { input.value = '42'; input.dispatchEvent(new Event('input', {bubbles: true})); });
   await page.locator('.preset.empty .save').first().click();
   await page.locator('#presetName').fill('Portrait 120');
   await page.locator('#presetFormat').selectOption('120');
   await page.locator('#presetForm button[type="submit"]').click();
   await expect(page.getByText('Portrait 120')).toBeVisible();
+  await expect(page.locator('.preset', {hasText: 'Portrait 120'})).toContainText('42% light');
   await page.getByRole('button', {name: '35 mm'}).click();
   await expect(page.locator('.preset h3', {hasText: 'Portrait 120'})).toHaveCount(0);
   await page.getByRole('button', {name: '120'}).click();
   await expect(page.getByText('Portrait 120')).toBeVisible();
 
   await page.locator('#redN').fill('80');
+  await page.locator('#lightBrightness').evaluate(input => { input.value = '88'; input.dispatchEvent(new Event('input', {bubbles: true})); });
   await expect.poll(async () => (await controller(request)).state.working.red).toBe(3276);
   await page.locator('#lock').click();
   await page.getByRole('button', {name: 'Load'}).click();
@@ -297,6 +321,7 @@ test('presets save, filter, lock, load, and delete', async ({page, request}) => 
   await page.locator('#lock').click();
   await page.getByRole('button', {name: 'Load'}).click();
   await expect.poll(async () => (await controller(request)).state.working.red).toBe(1024);
+  await expect.poll(async () => (await controller(request)).state.working.brightness).toBe(42);
   await page.getByRole('button', {name: '×'}).click();
   await page.locator('#deleteForm button[type="submit"]').click();
   await expect(page.locator('.preset h3', {hasText: 'Portrait 120'})).toHaveCount(0);
@@ -322,11 +347,13 @@ test('test setup copies workspace and persists independently on the phone', asyn
   await page.locator('#redN').fill('33.33');
   await page.locator('#greenN').fill('44.44');
   await fillAndBlur(page.locator('#seconds'), '1.234');
+  await page.locator('#lightBrightness').evaluate(input => { input.value = '27'; input.dispatchEvent(new Event('input', {bubbles: true})); });
   await openSection(page, 'testSection');
   await page.locator('#testCopy').click();
   await expect(page.locator('#testRed')).toHaveValue('33.33');
   await expect(page.locator('#testGreen')).toHaveValue('44.44');
   await expect(page.locator('#testSeconds')).toHaveValue('1.234');
+  await expect(page.locator('#testBrightness')).toHaveValue('27');
   await page.locator('[data-test-vary="green"]').click();
   await fillAndBlur(page.locator('#testEnd'), '55.55');
   await fillAndBlur(page.locator('#testCount'), '7');
@@ -335,6 +362,7 @@ test('test setup copies workspace and persists independently on the phone', asyn
   await expect(page.locator('#testVary')).toHaveValue('green');
   await expect(page.locator('#testEnd')).toHaveValue('55.56');
   await expect(page.locator('#testCount')).toHaveValue('7');
+  await expect(page.locator('#testBrightness')).toHaveValue('27');
   await expect(page.locator('#redN')).toHaveValue('33.33');
 });
 
