@@ -1,6 +1,13 @@
+/.vscode/
 /build/
 /.pio/
 /node_modules/
 /test-results/
 /playwright-report/
+/firmware/build/
+/firmware/.pio/
+/firmware/node_modules/
+/firmware/test-results/
+/firmware/playwright-report/
+/firmware/include/enlarger/ArduinoConfigLocal.h
 .DS_Store
