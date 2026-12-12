@@ -31,14 +31,14 @@ cp include/enlarger/ArduinoConfigLocal.example.h include/enlarger/ArduinoConfigL
 The [`include/enlarger/ArduinoConfigLocal.example.h`](include/enlarger/ArduinoConfigLocal.example.h) template contains:
 
 ```cpp
-constexpr pin_size_t kRedPin = 3;
-constexpr pin_size_t kGreenPin = 5;
-constexpr pin_size_t kBluePin = 6;
+constexpr pin_size_t kRedPin = 9;
+constexpr pin_size_t kGreenPin = 10;
+constexpr pin_size_t kBluePin = 11;
 constexpr char kWifiSsid[] = "Darkroom-Enlarger";
 constexpr char kWifiPassword[] = "change-me";
 ```
 
-Pins 3, 5, and 6 are official PWM pins on the UNO R4 WiFi. The Wi-Fi password must contain at least eight characters. Change the example password before installing the controller anywhere other people may be within Wi-Fi range. `ArduinoConfigLocal.h` is ignored by Git so local credentials and wiring choices cannot be committed accidentally.
+The default wiring connects red to D9, green to D10, and blue to D11 on the UNO R4 WiFi. The Wi-Fi password must contain at least eight characters. Change the example password before installing the controller anywhere other people may be within Wi-Fi range. `ArduinoConfigLocal.h` is ignored by Git so local credentials and wiring choices cannot be committed accidentally.
 
 Connect these pins only to the PWM/control inputs of suitable LED drivers. Do not power enlarger LEDs from Arduino GPIO, and make sure the Arduino and the LED controllers share the required signal ground.
 
