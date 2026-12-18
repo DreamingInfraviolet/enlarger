@@ -33,6 +33,8 @@ The design itself, and the contents of this file, are human-made.
 - `firmware/` — Arduino UNO R4 WiFi firmware, embedded web interface, native tests, and browser tests. Vibe coded with human verification and testing.
 - `Enlarger.f3z` — complete Autodesk Fusion 360 assembly. Created by hand by a human (me!).
 
+<img width="866" height="873" alt="image" src="https://github.com/user-attachments/assets/758cd8c1-8979-4422-a9ac-beee9209230e" />
+
 ## Required hardware
 
 ### Misc
