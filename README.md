@@ -13,7 +13,7 @@ An open-source RGB LED photographic enlarger with a phone-friendly, device-hoste
 
 ## Quality Disclosure
 
-This is a hobby project presented in as-is form with no formal support. If you want to use it, great! If not, no worries either. I'm not an engineer, nor have I ever owned an enlarger before, so this was entirely a DIY process for curiosity and fun. As always, be safe! This is an electronics project and fire is a potential hazard. I recommend using a fuse and testing your circuitry before plugging it in.
+This is a hobby project presented in as-is form with no formal support. If you want to use it, great! If not, no worries either. I'm not an electrical/mechanical engineer, nor have I ever owned an enlarger before, so this was entirely a DIY process for curiosity and fun. As always, be safe! This is an electronics project and fire is a potential hazard. I recommend using a fuse and testing your circuitry before plugging it in.
 
 ## AI Disclosure
 While the enlarger has been designed and built by me, AI has been used in two ways:
