@@ -135,7 +135,7 @@ The enlarger has been designed with these in mind, but you may design an adapter
 
     <img width="775" height="475" alt="image" src="https://github.com/user-attachments/assets/5b022252-6602-44b0-ba6d-c2bed2d62f63" />
 
-Something like this. I added hot glue everywhere for good measure once everything was working. Unfortunately I had to mount the LED controllers externally due to the shoddy box design.
+    Something like this. I added hot glue everywhere for good measure once everything was working. Unfortunately I had to mount the LED controllers externally due to the shoddy box design.
 
     <img width="480" height="640" alt="image" src="https://github.com/user-attachments/assets/c3a64982-9b0b-4ec3-ad10-9ebe173d8897" />
     <img width="480" height="640" alt="image" src="https://github.com/user-attachments/assets/cb84802c-9208-44eb-bd1b-ae1834002d13" />
