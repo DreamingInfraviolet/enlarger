@@ -1,6 +1,13 @@
 # Darkroom Enlarger
 
-An open-source RGB LED photographic enlarger with a phone-friendly, device-hosted controller. This was designed as a modular project. Don't like a part? You can make your own! Parts are secured together with standard screws.
+An open-source enlarger created for fun and learning.
+
+### Key features
+
+* **Colour enlarging** - Uses 18 LED RGBs and a diffusion chamber to create an even illumination and allow for enlarging colour photos.
+* **35mm + Medium format** - Supports up to 6x6 medium format film. 6x7 support may be possible with some tweaks, but was not a design goal.
+* **Quality** - Image quality has been validated in a simulation beforehand (AI-assisted), optimised for even illumination and uniform colours.
+* **Modular design** - don't like a part? You can make your own! Parts are secured together with standard screws. You don't need to replace the whole enlarger, just the part you don't like.
 
 <img width="480" height="640" alt="image" src="https://github.com/user-attachments/assets/c9e7e41f-fbbe-4224-983c-4411a2c8a6a2" />
 
@@ -8,8 +15,6 @@ An open-source RGB LED photographic enlarger with a phone-friendly, device-hoste
 
 <img width="473" height="336" alt="image" src="https://github.com/user-attachments/assets/f6826fb6-4eaa-4b98-b57b-d1b1f5cac895" />
 <img width="448" height="336" alt="image" src="https://github.com/user-attachments/assets/9ebc5dc9-1142-4209-86f1-f8a6f3aa46fc" />
-
-
 
 ## Quality Disclosure
 
@@ -20,6 +25,8 @@ While the enlarger has been designed and built by me, AI has been used in two wa
 
 1. General help and support with queries
 2. Arduino Firmware
+
+The design itself, and the contents of this file, are human-made.
 
 ## Repository contents
 
