@@ -105,7 +105,7 @@ The enlarger has been designed with these in mind, but you may design an adapter
 
     <img width="451" height="406" alt="image" src="https://github.com/user-attachments/assets/e82d8f9e-ba90-431c-8fd2-737b67d33576" />
 
-7. On the aluminium plate, glue your 6r 6g 6b LEDs in an alternating R-G-B pattern using thermal tape. Then, wire them up in series for each colour (a separate circuit for red, green, and blue). Check for unwanted connections using a multimeter (this is the trickiest part!). I'd recommend verifying functionality by connecting the three circuits to the LED controllers and powering them on before proceeding further. 
+7. On the aluminium plate, glue your 6r 6g 6b LEDs in an alternating R-G-B pattern using thermal tape. You may use the included 3D-printable LED guide in the CAD file. Then, wire them up in series for each colour (a separate circuit for red, green, and blue). Check for unwanted connections using a multimeter (this is the trickiest part!). I'd recommend verifying functionality by connecting the three circuits to the LED controllers and powering them on before proceeding further. 
 
     <img width="376" height="453" alt="image" src="https://github.com/user-attachments/assets/366921aa-980e-4679-9e75-b18c79494741" />
     <img width="379" height="341" alt="image" src="https://github.com/user-attachments/assets/871b94a0-0081-4272-8840-98641b244567" />
